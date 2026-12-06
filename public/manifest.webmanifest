@@ -1,0 +1,18 @@
+{
+  "name": "YH Work · 服务型团队经营工作台",
+  "short_name": "YH Work",
+  "description": "面向中小型服务型公司的客户跟进、交付排期、财务台账与提成协同工作台",
+  "start_url": "/workspace",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

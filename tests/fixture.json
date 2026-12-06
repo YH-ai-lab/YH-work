@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "people": [
+    {
+      "id": "test-sales",
+      "name": "测试销售",
+      "role": "销售"
+    },
+    {
+      "id": "test-ops",
+      "name": "测试运营",
+      "role": "运营"
+    },
+    {
+      "id": "test-editor",
+      "name": "测试剪辑",
+      "role": "剪辑"
+    },
+    {
+      "id": "test-photo",
+      "name": "测试摄影",
+      "role": "摄影"
+    }
+  ],
+  "clients": [
+    {
+      "id": "test-new",
+      "name": "测试首月客户",
+      "start": "2026-11-05",
+      "stage": "已成交",
+      "industry": "仅用于服务器验收",
+      "contact": "",
+      "intent": "高",
+      "owner": "test-sales",
+      "opsOwner": "test-ops",
+      "plan": "基础版",
+      "price": 2000,
+      "actor": "不需要",
+      "onboarding": [
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        }
+      ]
+    },
+    {
+      "id": "test-existing",
+      "name": "测试合作客户",
+      "start": "2026-09-05",
+      "stage": "已成交",
+      "industry": "仅用于服务器验收",
+      "contact": "",
+      "intent": "高",
+      "owner": "test-sales",
+      "opsOwner": "test-ops",
+      "plan": "基础版",
+      "price": 2000,
+      "actor": "不需要",
+      "onboarding": [
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        }
+      ]
+    },
+    {
+      "id": "test-lead",
+      "name": "测试售前客户",
+      "start": "",
+      "stage": "已报价",
+      "industry": "仅用于服务器验收",
+      "contact": "",
+      "intent": "高",
+      "owner": "test-sales",
+      "opsOwner": "test-ops",
+      "plan": "基础版",
+      "price": 2000,
+      "actor": "不需要",
+      "onboarding": [
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        }
+      ]
+    }
+  ],
+  "periods": {
+    "test-new:2026-11": {
+      "fee": 2000,
+      "received": 0,
+      "recharge": 0,
+      "spend": 0,
+      "inquiries": 0,
+      "leads": 0,
+      "renewal": "待沟通",
+      "note": "仅测试数据",
+      "summary": "服务器测试",
+      "deliveredCount": 0,
+      "deliveryTarget": 15,
+      "dailyBudget": 100,
+      "tasks": [
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-editor",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        }
+      ]
+    },
+    "test-existing:2026-11": {
+      "fee": 2000,
+      "received": 0,
+      "recharge": 0,
+      "spend": 0,
+      "inquiries": 0,
+      "leads": 0,
+      "renewal": "待沟通",
+      "note": "仅测试数据",
+      "summary": "服务器测试",
+      "deliveredCount": 0,
+      "deliveryTarget": 15,
+      "dailyBudget": 100,
+      "tasks": [
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-editor",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        },
+        {
+          "owner": "test-ops",
+          "status": "待开始"
+        }
+      ]
+    }
+  },
+  "batches": [],
+  "logs": [],
+  "feedback": []
+}

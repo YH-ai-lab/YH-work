@@ -1,0 +1,5 @@
+# Copy to /etc/yh-work.env and customize before starting the service.
+PUBLIC_ORIGIN=https://work.example.com
+PORT=8080
+DB_PATH=/var/lib/yh-work/workspace.db
+BACKUP_DIR=/var/lib/yh-work/backups

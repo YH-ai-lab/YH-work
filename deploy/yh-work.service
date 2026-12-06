@@ -1,0 +1,22 @@
+[Unit]
+Description=YH Work self-hosted operations workbench
+After=network.target
+
+[Service]
+Type=simple
+User=yh-work
+Group=yh-work
+WorkingDirectory=/opt/yh-work/app
+EnvironmentFile=/etc/yh-work.env
+ExecStart=/usr/bin/node /opt/yh-work/app/server.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/yh-work
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <title>财务中心 · YH Work</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="YH Work">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/finance.css">
+  <link rel="stylesheet" href="/shell-nav.css">
+  <link rel="stylesheet" href="/notifications.css">
+  <script defer src="/shell-nav.js"></script>
+  <script defer src="/notifications.js"></script>
+  <script defer src="/finance.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="top-nav-group">
+        <a class="brand-link" href="/workspace#home"><img src="/favicon.svg" alt="" width="24" height="24"><span>YH Work</span></a>
+        <nav class="top-nav" aria-label="工作台切换" data-shell-nav data-current="finance"></nav>
+      </div>
+      <div id="account" hidden>
+        <button id="shell-cmd-btn" type="button" class="shell-cmd-trigger" aria-label="快速查找（Ctrl+K）">快速查找 <kbd>Ctrl K</kbd></button>
+        <span id="finance-notif-slot" class="zl-notif-wrap"></span>
+        <span id="account-role" class="role-badge"></span>
+        <span id="account-name"></span>
+        <button id="open-pwd-btn" type="button">修改密码</button>
+        <button id="logout" type="button">退出登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="login" class="login card" hidden>
+      <h1>财务中心</h1>
+      <p>独立加密财务台账，请使用财务专用账号登录。</p>
+      <form id="login-form">
+        <label>账号<input name="username" autocomplete="username" required maxlength="33"></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="inline-check-label remember-device">
+          <input type="checkbox" name="remember" value="1" checked>
+          <span>记住本设备（同设备再次进入无需重新输入密码）</span>
+        </label>
+        <button class="primary" type="submit">登录财务中心</button>
+      </form>
+    </section>
+
+    <p id="notice" class="notice-toast" popover="manual" role="status" aria-live="polite"></p>
+
+    <section id="workspace" hidden>
+      <nav class="finance-tabs" aria-label="财务功能区" role="tablist">
+        <button type="button" role="tab" class="tab-btn active" data-tab="ledger" aria-selected="true">财务流水 <span class="tab-count" id="tab-count-ledger">0</span></button>
+        <button type="button" role="tab" class="tab-btn" data-tab="fixed" aria-selected="false">固定支出 <span class="tab-count" id="tab-count-fixed">0</span></button>
+        <button type="button" role="tab" class="tab-btn" data-tab="reimburse" aria-selected="false">报销管理 <span class="tab-count" id="tab-count-reimburse">0</span></button>
+        <button type="button" role="tab" class="tab-btn" data-tab="commission" aria-selected="false">新单与提成 <span class="tab-count" id="tab-count-commission">0</span></button>
+        <button type="button" role="tab" class="tab-btn" id="tab-btn-accounts" data-tab="accounts" aria-selected="false" hidden>员工账号</button>
+        <button type="button" role="tab" class="tab-btn" data-tab="audit" aria-selected="false">操作记录</button>
+      </nav>
+
+      <!-- ================= 1. 财务流水 ================= -->
+      <section id="panel-ledger" class="tab-panel">
+        <div class="title">
+          <div>
+            <h1>财务流水</h1>
+            <p>支持按天区间检索、15 列完整展示、异常款项自动识别与一键点击核对。</p>
+          </div>
+          <div class="actions">
+            <button id="open-import" type="button" hidden>导入 Excel / CSV</button>
+            <button id="open-trash" type="button" hidden>回收站 (<span id="trash-count">0</span>)</button>
+            <button id="export" type="button">导出筛选结果</button>
+            <button id="new-renewal-entry" type="button" class="primary" hidden>＋ 登记客户续费</button>
+            <button id="new-entry" type="button" hidden>＋ 新增流水</button>
+          </div>
+        </div>
+
+        <div class="summary-bar">
+          <dl class="totals kpi-5" aria-label="筛选结果汇总">
+            <div class="kpi-filterable" role="button" tabindex="0" data-kpi-filter="pending" aria-pressed="false" title="点击筛选待复核流水，再次点击取消"><dt>待复核</dt><dd id="pending-count">0 笔</dd></div>
+            <div class="kpi-filterable" role="button" tabindex="0" data-kpi-filter="unpaid" aria-pressed="false" title="点击筛选未回款流水，再次点击取消"><dt>未回款</dt><dd id="unpaid-summary" class="negative">0 笔</dd></div>
+            <div class="kpi-filterable" role="button" tabindex="0" data-kpi-filter="uncharged" aria-pressed="false" title="点击筛选未充值流水，再次点击取消"><dt>未充值</dt><dd id="uncharged-summary" class="warn-text">0 笔</dd></div>
+            <div><dt>已确认流入</dt><dd id="income" class="positive">¥0.00</dd></div>
+            <div><dt>已确认流出 / 净额</dt><dd id="expense">¥0.00</dd></div>
+          </dl>
+          <div class="summary-meta-row">
+            <label class="inline-switch">
+              <input type="checkbox" id="exclude-reserve">
+              <span>汇总排除「备款」与「冲平」（看真实经营收支）</span>
+            </label>
+            <details id="balance-fold" class="balance-fold" aria-label="全量已确认账户余额">
+              <summary class="balance-fold-summary">
+                <span class="balance-summary-title">账户余额（8 个核心账户）</span>
+                <strong id="balance-fold-total" class="balance-fold-total">¥0.00</strong>
+                <span id="balance-fold-active" class="balance-fold-pill" hidden></span>
+                <span class="balance-fold-toggle">展开按账户筛选</span>
+              </summary>
+              <div class="balance-fold-body">
+                <div class="balance-summary-hint">点击账户卡片可快捷筛选下方对应变动账户流水，再次点击取消筛选（全量已确认 · 含备款与冲平）</div>
+                <dl class="totals kpi-4 balance-cards" id="account-balances"></dl>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <section class="card results" aria-label="流水明细">
+          <form id="filters" class="filters-bar">
+            <div class="filters-primary">
+              <label class="filter-search">关键词查找<input name="search" type="search" placeholder="客户名称、账户名称、账户ID、备注"></label>
+              <label>类型<select name="category" id="categories"><option value="">全部类型</option></select></label>
+              <label>核对状态<select name="status"><option value="">全部核对状态</option><option>待复核</option><option>已确认</option></select></label>
+              <label>款项状态
+                <select name="settlementStatus">
+                  <option value="">全部款项状态</option>
+                  <option value="__abnormal__">仅看异常（未回款 + 未充值）</option>
+                  <option value="未回款">未回款</option>
+                  <option value="未充值">未充值</option>
+                  <option value="跨日已核销">跨日已核销</option>
+                  <option value="已结清">已结清</option>
+                  <option value="__normal__">正常 / 无异常</option>
+                </select>
+              </label>
+              <div class="filter-actions">
+                <button type="button" id="toggle-more-filters" class="btn-sm" aria-expanded="false" aria-controls="filters-more">更多筛选</button>
+                <button type="reset" class="reset btn-sm">清空</button>
+              </div>
+            </div>
+            <div id="filters-more" class="filters-more" hidden>
+              <div class="date-range-block">
+                <label>开始日期<input type="date" name="from"></label>
+                <label>结束日期<input type="date" name="to"></label>
+                <div class="quick-dates" aria-label="快捷日期范围">
+                  <button type="button" class="chip-btn" data-range="today">今天</button>
+                  <button type="button" class="chip-btn" data-range="7d">近7天</button>
+                  <button type="button" class="chip-btn" data-range="month">本月</button>
+                  <button type="button" class="chip-btn" data-range="prev-month">上月</button>
+                  <button type="button" class="chip-btn" data-range="all">全部</button>
+                </div>
+              </div>
+              <label>变动账户<select name="account" id="bank-accounts"><option value="">全部账户</option></select></label>
+              <label>代理商<select name="agency" id="agencies"><option value="">全部代理商</option></select></label>
+              <label>方向<select name="direction"><option value="">全部方向</option><option value="+">收入 (+)</option><option value="-">支出 (-)</option></select></label>
+            </div>
+          </form>
+
+          <div id="batch-bar" class="batch-bar" hidden>
+            <div class="batch-info">
+              <span>已选 <strong id="selected-count">0</strong> 笔</span>
+              <span id="selected-sum" class="muted"></span>
+              <button type="button" id="select-all-filtered" class="link-btn">选中当前筛选全部 (<span id="filtered-total-count">0</span> 笔)</button>
+            </div>
+            <div class="batch-actions">
+              <button type="button" id="batch-confirm" class="btn-sm">批量确认</button>
+              <button type="button" id="batch-delete" class="btn-sm danger">批量删除</button>
+              <button type="button" id="batch-clear" class="btn-sm">取消选择</button>
+            </div>
+          </div>
+
+          <div class="sheet-toolbar">
+            <div class="sheet-toolbar-left">
+              <div class="ledger-kind-tabs" role="group" aria-label="快捷业务类型筛选">
+                <button type="button" class="ledger-kind-btn is-active" data-ledger-kind="" aria-pressed="true">全部流水</button>
+                <button type="button" class="ledger-kind-btn" data-ledger-kind="recharge" aria-pressed="false">仅看充值</button>
+                <button type="button" class="ledger-kind-btn" data-ledger-kind="income" aria-pressed="false">收款</button>
+                <button type="button" class="ledger-kind-btn" data-ledger-kind="service" aria-pressed="false">服务费 / 续费</button>
+                <button type="button" class="ledger-kind-btn" data-ledger-kind="refund" aria-pressed="false">退款</button>
+              </div>
+              <span id="sheet-sort-status" class="sheet-sort-badge" hidden></span>
+            </div>
+            <div class="sheet-toolbar-right">
+              <button type="button" id="clear-col-sort" class="btn-sm" hidden>恢复拖拽行序</button>
+              <button type="button" id="toggle-ledger-compact" class="btn-sm" aria-pressed="false" title="缩小行高，一屏看更多行">紧凑行高</button>
+              <button type="button" id="toggle-ledger-expand" class="btn-sm" aria-pressed="false" title="取消小框高度限制，整页平铺查看">整页展开</button>
+              <button type="button" id="reset-sheet-layout" class="btn-sm">重置列宽</button>
+              <label class="inline-select">每页
+                <select id="page-size" aria-label="每页显示行数">
+                  <option value="10">10 行</option>
+                  <option value="20">20 行</option>
+                  <option value="30">30 行</option>
+                  <option value="50" selected>50 行</option>
+                  <option value="100">100 行</option>
+                  <option value="200">200 行</option>
+                  <option value="500">500 行</option>
+                  <option value="0">全部显示</option>
+                  <option value="custom">自定义…</option>
+                </select>
+                <input id="page-size-custom" type="number" min="1" max="5000" step="1" class="page-size-custom" placeholder="条数" aria-label="自定义每页条数" hidden>
+              </label>
+            </div>
+          </div>
+
+          <div class="mobile-wide-hint" role="note">窄屏可左右滑动查看完整 15 列财务流水；高频批量编辑建议使用桌面端。</div>
+          <div id="ledger-scroll" class="table-scroll wide-ledger excel-grid" tabindex="0" aria-label="Excel 格式财务流水明细表，支持拖拽调序、列宽调整与排序">
+            <table id="ledger-table">
+              <colgroup id="ledger-colgroup"></colgroup>
+              <thead id="ledger-head"></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span id="record-count"></span>
+            <div class="pagination-controls">
+              <button id="first-page" type="button" class="btn-sm">首页</button>
+              <button id="previous" type="button" class="btn-sm">上一页</button>
+              <label class="page-jump-wrap">第 <input id="page-jump" type="number" min="1" value="1" class="page-jump-input" aria-label="跳转到指定页"> / <span id="page-total">1</span> 页</label>
+              <button id="next" type="button" class="btn-sm">下一页</button>
+              <button id="last-page" type="button" class="btn-sm">末页</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= 2. 固定支出 ================= -->
+      <section id="panel-fixed" class="tab-panel" hidden>
+        <div class="title">
+          <div>
+            <h1>固定支出</h1>
+            <p>管理工资、社保、房租、水电、通讯及系统订阅等固定开销，付款后自动同步生成支出流水。</p>
+          </div>
+          <div class="actions">
+            <button id="manage-fixed-templates" type="button" hidden>固定模板管理</button>
+            <button id="generate-fixed-month" type="button" hidden>一键生成本月待付</button>
+            <button id="new-fixed-expense" type="button" class="primary" hidden>＋ 新增固定支出</button>
+          </div>
+        </div>
+
+        <dl class="totals kpi-4" aria-label="固定支出汇总">
+          <div><dt>本期计划总额</dt><dd id="fixed-total">¥0.00</dd></div>
+          <div><dt>已付款</dt><dd id="fixed-paid" class="positive">¥0.00</dd></div>
+          <div><dt>待付款</dt><dd id="fixed-unpaid" class="negative">¥0.00</dd></div>
+          <div><dt>启用模板数</dt><dd id="fixed-tpl-count">0 项</dd></div>
+        </dl>
+
+        <section class="card results">
+          <form id="fixed-filters" class="sub-filters">
+            <label>所属月份<input type="month" name="month" id="fixed-month"></label>
+            <label class="inline-check-label"><input type="checkbox" id="fixed-all-months"><span>查看全部月份</span></label>
+            <label>支出类目<select name="category" id="fixed-filter-category"><option value="">全部类目</option></select></label>
+            <label>付款状态<select name="status"><option value="">全部状态</option><option>待付款</option><option>已付款</option></select></label>
+            <label class="search-grow">关键词<input name="search" type="search" placeholder="项目名称、付款账户或备注"></label>
+            <button type="reset" class="reset">清空</button>
+          </form>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">所属月份</th>
+                  <th scope="col">支出类目</th>
+                  <th scope="col">项目名称</th>
+                  <th scope="col" class="money">金额（元）</th>
+                  <th scope="col">应付日期</th>
+                  <th scope="col">实付日期</th>
+                  <th scope="col">付款账户</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">备注</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="fixed-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <details class="card history-box" id="fixed-history-box">
+          <summary>历史流水中的固定支出参考（仅作归集查看，不重复计入汇总：<span id="fixed-history-count">0</span> 笔）</summary>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>日期</th><th>摘要 / 客户</th><th>类型</th><th>变动账户</th><th class="money">金额</th><th>备注</th><th>状态</th></tr>
+              </thead>
+              <tbody id="fixed-history-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================= 3. 报销管理 ================= -->
+      <section id="panel-reimburse" class="tab-panel" hidden>
+        <div class="title">
+          <div>
+            <h1>报销管理</h1>
+            <p>覆盖业务招待、差旅交通、外聘演员/场地拍摄、器材采购与福利团建，打款后自动入账。</p>
+          </div>
+          <div class="actions">
+            <button id="new-reimburse" type="button" class="primary" hidden>＋ 新增报销单</button>
+          </div>
+        </div>
+
+        <dl class="totals kpi-4" aria-label="报销汇总">
+          <div><dt>待审核</dt><dd id="reimburse-pending">0 笔</dd></div>
+          <div><dt>待打款</dt><dd id="reimburse-approved" class="warn-text">¥0.00</dd></div>
+          <div><dt>已打款</dt><dd id="reimburse-paid" class="positive">¥0.00</dd></div>
+          <div><dt>已驳回</dt><dd id="reimburse-rejected" class="muted">0 笔</dd></div>
+        </dl>
+
+        <section class="card results">
+          <form id="reimburse-filters" class="sub-filters">
+            <label>开始日期<input type="date" name="from"></label>
+            <label>结束日期<input type="date" name="to"></label>
+            <label>报销类目<select name="category" id="reimburse-filter-category"><option value="">全部类目</option></select></label>
+            <label>审批状态<select name="status"><option value="">全部状态</option><option>待审核</option><option>待打款</option><option>已打款</option><option>已驳回</option></select></label>
+            <label class="search-grow">关键词<input name="search" type="search" placeholder="报销人、事由、关联客户或备注"></label>
+            <button type="reset" class="reset">清空</button>
+          </form>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">发生日期</th>
+                  <th scope="col">报销人</th>
+                  <th scope="col">报销类目</th>
+                  <th scope="col">事由说明</th>
+                  <th scope="col">关联客户</th>
+                  <th scope="col" class="money">报销金额</th>
+                  <th scope="col">打款信息</th>
+                  <th scope="col">凭证</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="reimburse-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <details class="card history-box" id="reimburse-history-box">
+          <summary>历史流水中的报销 / 演员费参考（仅作查看，不重复计入：<span id="reimburse-history-count">0</span> 笔）</summary>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>日期</th><th>客户 / 摘要</th><th>类型</th><th>变动账户</th><th class="money">金额</th><th>备注</th><th>状态</th></tr>
+              </thead>
+              <tbody id="reimburse-history-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================= 4. 新单与提成 ================= -->
+      <section id="panel-commission" class="tab-panel" hidden>
+        <div class="title">
+          <div>
+            <h1>新单核实与月度提成核算</h1>
+            <p>客户在 CRM 标记已成交后自动进入待核实队列；上线满 30 天核算消耗后进入当月实发，未满月单据提前列示预估。</p>
+            <p id="comm-month-hint" class="hint"></p>
+          </div>
+          <div class="actions">
+            <label class="inline-select">结算月 <input type="month" id="comm-month"></label>
+            <button id="comm-month-prev" type="button" class="btn-sm">上月发薪</button>
+            <button id="comm-month-curr" type="button" class="btn-sm">本月</button>
+            <span id="comm-lock-badge" class="role-badge">未锁账</span>
+            <button id="open-comm-rules" type="button" hidden>提成规则设置</button>
+            <button id="open-comm-adj" type="button" hidden>＋ 补贴 / 奖惩</button>
+            <button id="export-payroll-csv" type="button">导出工资条 CSV</button>
+            <button id="toggle-comm-lock" type="button" class="primary" hidden>确认本月锁账</button>
+          </div>
+        </div>
+
+        <dl class="totals kpi-4" aria-label="提成汇总">
+          <div><dt>待财务核实新单</dt><dd id="comm-pending-deals" class="warn-text">0 单</dd></div>
+          <div><dt>待核算消耗周期</dt><dd id="comm-pending-cycles" class="negative">0 笔</dd></div>
+          <div><dt>本月已确认应发（含底薪）</dt><dd id="comm-confirmed-sum" class="positive">¥0.00</dd></div>
+          <div><dt>待核算预估提成</dt><dd id="comm-estimated-sum">¥0.00</dd></div>
+        </dl>
+
+        <nav class="comm-subtabs" role="tablist" aria-label="提成核算子页签">
+          <button type="button" role="tab" class="comm-subtab active" data-comm-subtab="todo" aria-selected="true">待办核实（新单 / 周期 / 素材） <span class="tab-count" id="comm-subtab-todo-count">0</span></button>
+          <button type="button" role="tab" class="comm-subtab" data-comm-subtab="payroll" aria-selected="false">工资条与奖惩明细</button>
+        </nav>
+
+        <section id="comm-sec-deals" class="card results" data-comm-pane="todo">
+          <div class="sub-filters">
+            <strong>1. CRM 新单财务核实</strong>
+            <select id="comm-deal-scope" aria-label="新单月份范围">
+              <option value="payroll">结算相关（上月定底薪 + 本月新单）</option>
+              <option value="month">仅看本结算月新单</option>
+              <option value="prev">仅看上月新单（定本月底薪）</option>
+              <option value="all">全部月份</option>
+            </select>
+            <select id="comm-deal-filter" aria-label="新单状态筛选">
+              <option value="">全部状态</option>
+              <option value="待财务核实">待财务核实</option>
+              <option value="已核实">已核实</option>
+              <option value="已驳回">已驳回</option>
+            </select>
+            <button id="open-manual-deal" type="button" class="primary" hidden>＋ 补录新单</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>成单日期</th><th>客户名称</th><th>销售 / 运营</th><th>平台 / 套餐</th><th>给客户返点</th><th class="money">首笔金额</th><th>上线日</th><th>核实状态</th><th>操作</th></tr>
+              </thead>
+              <tbody id="comm-deals-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="comm-sec-cycles" class="card results mt-12" data-comm-pane="todo">
+          <div class="sub-filters">
+            <strong>2. 满 30 天周期与消耗核算</strong>
+            <select id="comm-cycle-scope" aria-label="周期月份范围">
+              <option value="month">仅看本结算月周期</option>
+              <option value="pending_all">跨月全部待核算</option>
+              <option value="all">全部月份</option>
+            </select>
+            <select id="comm-cycle-filter" aria-label="周期状态筛选">
+              <option value="">全部状态</option>
+              <option value="待核算">待核算（已满30天）</option>
+              <option value="已核算">已核算</option>
+              <option value="执行中">执行中（未满30天）</option>
+              <option value="待上线">待上线</option>
+              <option value="已退单">已退单</option>
+            </select>
+            <button id="open-comm-renewal" type="button" hidden>＋ 登记客户续费</button>
+            <button id="open-manual-cycle" type="button" hidden>＋ 补录周期</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>客户 / 期数</th><th>归属销售 / 运营</th><th>上线 → 满月日</th><th>平台 / 套餐</th><th>续费情况</th><th class="money">实收服务费</th><th class="money">30天实际消耗</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody id="comm-cycles-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="comm-sec-payroll" class="card results mt-12" data-comm-pane="payroll" hidden>
+          <div class="sub-filters"><strong>1. 本月全员提成与绩效汇总（工资条预览）</strong></div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>成员 / 岗位</th><th>本月新单</th><th class="money">当月底薪</th><th class="money">下月底薪</th>
+                  <th class="money">首月服务费提成</th><th class="money">消耗返点提成</th><th class="money">续费提成</th>
+                  <th>岗位绩效（运营/剪辑/摄影）</th><th class="money">补贴奖惩</th><th class="money">考勤 / 请假扣款</th><th class="money">已确认应发</th><th class="money">预估待核算</th>
+                </tr>
+              </thead>
+              <tbody id="comm-payroll-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="comm-sec-prod" class="card results mt-12" data-comm-pane="todo">
+          <div class="sub-filters">
+            <strong>3. 素材统计审核</strong>
+            <select id="comm-prod-editor"><option value="">全部剪辑成员</option></select>
+            <select id="comm-prod-status">
+              <option value="">全部状态</option>
+              <option value="文案定稿">文案定稿</option>
+              <option value="制作中">制作中</option>
+              <option value="待核对">待核对</option>
+              <option value="已确认">已确认</option>
+              <option value="已驳回">已驳回</option>
+            </select>
+            <button id="comm-prod-batch-confirm" type="button" class="primary">一键确认本月待核对</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>日期</th><th>剪辑</th><th>项目 / 客户</th><th>素材类型</th><th>数量 × 系数</th><th>工分</th><th>状态 / 备注</th><th>操作</th></tr>
+              </thead>
+              <tbody id="comm-prod-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="comm-sec-adj" class="card results mt-12" data-comm-pane="payroll" hidden>
+          <div class="sub-filters"><strong>2. 本月补贴 / 奖金 / 扣款 / 退单冲销明细</strong></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>成员</th><th>类型</th><th>项目说明</th><th class="money">金额</th><th>备注</th><th>操作人 / 时间</th><th>操作</th></tr></thead>
+              <tbody id="comm-adj-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="comm-sec-att" class="card results mt-12" data-comm-pane="payroll" hidden>
+          <div class="sub-filters">
+            <strong>3. 本月日历考勤 / 请假扣款明细</strong>
+            <span class="muted">员工在工作台日历登记后自动汇总并按当月底薪 ÷ 计薪天数扣款</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>日期</th><th>员工</th><th>类型</th><th>时段 / 天数</th><th class="money">扣款金额</th><th>备注</th><th>登记人</th><th>操作</th></tr></thead>
+              <tbody id="comm-att-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= 5. 员工账号管理 ================= -->
+      <section id="panel-accounts" class="tab-panel" hidden>
+        <div class="title">
+          <div>
+            <h1>员工账号与权限管理</h1>
+            <p>为团队成员（销售 / 运营 / 剪辑 / 摄影等）开通独立「我的业绩」账号并绑定团队档案，员工登录后仅看本人业绩与提成，完全隔离公司财务流水。</p>
+          </div>
+          <div class="actions">
+            <button id="new-account-btn" type="button" class="primary">＋ 新增 / 绑定账号</button>
+          </div>
+        </div>
+        <section class="card results">
+          <div class="sub-filters"><strong>已开通员工账号列表</strong></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>登录账号</th><th>显示姓名</th><th>权限角色</th><th>绑定团队成员</th><th>操作</th></tr></thead>
+              <tbody id="accounts-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= 6. 操作记录 ================= -->
+      <section id="panel-audit" class="tab-panel" hidden>
+        <div class="title">
+          <div>
+            <h1>操作记录</h1>
+            <p>所有新增、修改、状态切换、核销、删除与导入动作均永久留痕，不可篡改或删除。</p>
+          </div>
+          <div class="actions">
+            <button id="refresh-audit" type="button">刷新记录</button>
+          </div>
+        </div>
+
+        <section class="card results">
+          <form id="audit-filters" class="sub-filters">
+            <label>开始日期<input type="date" name="from"></label>
+            <label>结束日期<input type="date" name="to"></label>
+            <label>操作人<select name="actor" id="audit-actor"><option value="">全部成员</option></select></label>
+            <label>所属模块
+              <select name="module">
+                <option value="">全部模块</option>
+                <option value="ledger">财务流水</option>
+                <option value="fixed">固定支出</option>
+                <option value="reimbursement">报销管理</option>
+                <option value="commission">提成核算</option>
+                <option value="account">账号管理</option>
+              </select>
+            </label>
+            <label>操作类型
+              <select name="action">
+                <option value="">全部动作</option>
+                <option value="create">新增</option>
+                <option value="update">修改</option>
+                <option value="toggle_status">复核确认/撤回</option>
+                <option value="toggle_settlement">款项状态核销</option>
+                <option value="batch_status">批量确认</option>
+                <option value="batch_delete">批量删除</option>
+                <option value="restore">回收站恢复</option>
+                <option value="purge">彻底清除</option>
+                <option value="import">表格导入</option>
+                <option value="mark_paid">标记已付款/打款</option>
+                <option value="generate_month">生成月度固定支出</option>
+                <option value="create_template">新增固定模板</option>
+                <option value="update_template">修改固定模板</option>
+                <option value="delete_template">删除固定模板</option>
+                <option value="add_category">新增自定义类目</option>
+                <option value="delete">删除单据</option>
+              </select>
+            </label>
+            <label class="search-grow">关键词<input name="q" type="search" placeholder="摘要、字段、旧值或新值"></label>
+            <button type="reset" class="reset">清空</button>
+          </form>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">操作时间</th>
+                  <th scope="col">操作人</th>
+                  <th scope="col">模块</th>
+                  <th scope="col">动作</th>
+                  <th scope="col">对象摘要</th>
+                  <th scope="col">变更明细（旧值 → 新值）</th>
+                </tr>
+              </thead>
+              <tbody id="audit-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <!-- 1. 流水详情弹窗 -->
+  <dialog id="entry-dialog" aria-labelledby="entry-title" class="wide-dialog">
+    <form id="entry-form">
+      <header class="dialog-header">
+        <h2 id="entry-title">流水详情</h2>
+        <button id="entry-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields" id="entry-fields">
+          <label>日期<input name="date" type="date" required></label>
+          <label>客户名称<input name="customer" maxlength="160"></label>
+          <label>账户名称<input name="accountName" maxlength="160"></label>
+          <label>账户ID<input name="accountId" maxlength="80"></label>
+          <label>代理商<input name="agency" maxlength="60"></label>
+          <label>变动账户<input name="account" maxlength="100"></label>
+          <label>方向<select name="direction"><option value="">未填写</option><option value="+">+</option><option value="-">-</option></select></label>
+          <label>变动金额（元）<input name="amount" type="number" step="0.01" min="-10000000000" max="10000000000"></label>
+          <label>绩效金额（元）<input name="performance" type="number" step="0.01" min="-10000000000" max="10000000000"></label>
+          <label>充值金额（元）<input name="recharge" type="number" step="0.01" min="-10000000000" max="10000000000"></label>
+          <label>返点系数<input name="rebateRate" maxlength="40"></label>
+          <label>类型<input name="category" list="category-list" maxlength="60" placeholder="如：投放消耗 / 客户回款 / 服务费"></label>
+          <label>客户返点<input name="customerRebate" maxlength="60"></label>
+          <label>款项状态
+            <select name="settlementStatus">
+              <option value="">正常 / 无需核销</option>
+              <option value="未回款">未回款</option>
+              <option value="未充值">未充值</option>
+              <option value="跨日已核销">跨日已核销</option>
+              <option value="已结清">已结清</option>
+            </select>
+          </label>
+          <label>核对状态<select name="status"><option>待复核</option><option>已确认</option></select></label>
+          <label>关联 CRM 档案<select name="customerId" id="customer-options"></select></label>
+          <label id="entry-renewal-month-wrap" hidden>对应续费月份<input name="renewalMonth" type="month"></label>
+          <label class="wide">备注<textarea name="note" rows="2" maxlength="1800"></textarea></label>
+        </div>
+        <datalist id="category-list"></datalist>
+        <details id="source" class="source" hidden>
+          <summary>原导入表格原始行数据（第 <span id="source-row-num"></span> 行）</summary>
+          <dl id="source-fields"></dl>
+        </details>
+        <section id="entry-audit-section" class="entry-audit" hidden>
+          <h3>本笔流水操作记录</h3>
+          <ul id="entry-audit-list"></ul>
+        </section>
+        <p id="entry-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <span id="entry-updated"></span>
+        <button id="entry-save" class="primary" type="submit">保存流水</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 2. 导入 Excel / CSV 弹窗 -->
+  <dialog id="import-dialog" aria-labelledby="import-title" class="wide-dialog">
+    <form id="import-form">
+      <header class="dialog-header">
+        <h2 id="import-title">导入财务流水表（Excel .xlsx / CSV）</h2>
+        <button id="import-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="import-controls">
+          <div class="file-dropzone" id="import-dropzone">
+            <label class="file-dropzone-trigger" for="import-file">
+              <input class="file-dropzone-input" type="file" id="import-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+              <span class="file-dropzone-icon" aria-hidden="true">📊</span>
+              <span class="file-dropzone-text"><strong>点击选择或拖拽 `.xlsx` / `.csv` 流水表格到此处</strong><small id="import-file-name">未选择文件 · 支持直接从桌面或微信拖入文件</small></span>
+            </label>
+          </div>
+          <div class="mode-group">
+            <span>导入模式：</span>
+            <label class="radio-inline"><input type="radio" name="importMode" value="append" checked><span>追加导入到现有流水</span></label>
+            <label class="radio-inline"><input type="radio" name="importMode" value="replace_all"><span>归档现有导入数据并全量重导（保留固定支出/报销联动流水）</span></label>
+          </div>
+          <div class="actions">
+            <button type="button" id="import-preview-btn" hidden>重新解析预览</button>
+          </div>
+        </div>
+        <div id="import-preview-box" class="preview-box" hidden>
+          <div id="import-summary" class="preview-summary"></div>
+          <div class="table-scroll compact-table">
+            <table>
+              <thead>
+                <tr><th>原行号</th><th>日期</th><th>客户名称</th><th>变动账户</th><th>方向</th><th class="money">金额</th><th>类型</th><th>款项识别</th></tr>
+              </thead>
+              <tbody id="import-preview-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <p id="import-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <span class="muted">导入后默认全部进入「待复核」状态，空白配对占位行会自动过滤。</span>
+        <button id="import-confirm-btn" type="submit" class="primary" disabled>确认导入</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 3. 回收站弹窗 -->
+  <dialog id="trash-dialog" aria-labelledby="trash-title" class="wide-dialog">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <h2 id="trash-title">流水回收站</h2>
+        <button id="trash-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="trash-toolbar">
+          <label class="radio-inline"><input type="checkbox" id="trash-select-all"><span>全选</span></label>
+          <div class="actions">
+            <button type="button" id="trash-restore" class="btn-sm primary" disabled>恢复所选</button>
+            <button type="button" id="trash-purge" class="btn-sm danger" disabled>彻底清除</button>
+          </div>
+        </div>
+        <div class="table-scroll compact-table">
+          <table>
+            <thead><tr><th>选</th><th>日期</th><th>客户名称</th><th>类型</th><th class="money">金额</th><th>删除时间 / 操作人</th></tr></thead>
+            <tbody id="trash-rows"></tbody>
+          </table>
+        </div>
+        <p id="trash-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 4. 固定模板管理弹窗 -->
+  <dialog id="fixed-templates-dialog" aria-labelledby="tpl-title" class="wide-dialog">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <h2 id="tpl-title">固定支出模板管理</h2>
+        <button id="tpl-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="tpl-preset-bar" aria-label="常用固定支出快捷模板">
+          <span class="tpl-preset-label">快捷预填：</span>
+          <button type="button" class="btn-sm" data-tpl-preset="办公室房租（含押金）|办公室房租|5">房租</button>
+          <button type="button" class="btn-sm" data-tpl-preset="水电燃气费|办公室水电费|10">水电</button>
+          <button type="button" class="btn-sm" data-tpl-preset="社保与公积金|员工社保公积金|15">社保</button>
+          <button type="button" class="btn-sm" data-tpl-preset="软件与系统订阅|剪辑/办公软件订阅|1">软件订阅</button>
+          <button type="button" class="btn-sm" data-tpl-preset="财税代账 / 税费 / 手续费|代理记账与银行管理费|20">财税代账</button>
+        </div>
+        <form id="tpl-form" class="entry-fields">
+          <label>支出类目
+            <div class="input-with-btn">
+              <select name="category" id="tpl-category" required></select>
+              <button type="button" class="btn-sm add-cat-btn" data-kind="fixed" title="新增自定义类目">＋</button>
+            </div>
+          </label>
+          <label>项目名称<input name="title" maxlength="120" required placeholder="如：办公室房租 / 员工基本工资"></label>
+          <label>标准金额（元）<input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>每月应付日<input name="dayOfMonth" type="number" min="1" max="31" value="15" required></label>
+          <label>默认付款账户<input name="account" maxlength="100" placeholder="如：公司对公"></label>
+          <label>启用状态<select name="active"><option value="true">启用（参与一键生成）</option><option value="false">停用</option></select></label>
+          <label class="wide">备注<input name="note" maxlength="600"></label>
+          <div class="wide actions-end">
+            <button type="button" id="tpl-reset" class="btn-sm" hidden>取消编辑</button>
+            <button type="submit" id="tpl-save" class="primary">保存模板</button>
+          </div>
+        </form>
+        <div class="table-scroll compact-table mt-12">
+          <table>
+            <thead><tr><th>类目</th><th>项目名称</th><th class="money">标准金额</th><th>应付日</th><th>账户</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="tpl-rows"></tbody>
+          </table>
+        </div>
+        <p id="tpl-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 5. 固定支出单据弹窗 -->
+  <dialog id="fixed-expense-dialog" aria-labelledby="fixed-exp-title">
+    <form id="fixed-expense-form">
+      <header class="dialog-header">
+        <h2 id="fixed-exp-title">固定支出详情</h2>
+        <button id="fixed-exp-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields">
+          <label>所属月份<input name="month" type="month" required></label>
+          <label>支出类目
+            <div class="input-with-btn">
+              <select name="category" id="fixed-exp-category" required></select>
+              <button type="button" class="btn-sm add-cat-btn" data-kind="fixed" title="新增自定义类目">＋</button>
+            </div>
+          </label>
+          <label>项目名称<input name="title" maxlength="120" required></label>
+          <label>金额（元）<input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>应付日期<input name="dueDate" type="date" required></label>
+          <label>付款状态<select name="status"><option>待付款</option><option>已付款</option></select></label>
+          <label id="fixed-paid-date-wrap" hidden>实付日期（已付款必填）<input name="paidDate" type="date"></label>
+          <label id="fixed-paid-account-wrap" hidden>付款账户（已付款必填）<input name="account" maxlength="100" placeholder="如：公司对公"></label>
+          <label class="wide">备注<textarea name="note" rows="2" maxlength="800"></textarea></label>
+        </div>
+        <p class="hint mt-8">保存为「已付款」后，系统将自动在财务流水生成一笔「固定支出」确认记录。</p>
+        <p id="fixed-exp-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="fixed-exp-delete" class="btn-sm danger" hidden>删除此单</button>
+        <button type="submit" id="fixed-exp-save" class="primary">保存固定支出</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 6. 报销单弹窗 -->
+  <dialog id="reimburse-dialog" aria-labelledby="reimburse-title" class="wide-dialog">
+    <form id="reimburse-form">
+      <header class="dialog-header">
+        <h2 id="reimburse-title">报销单详情</h2>
+        <button id="reimburse-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields">
+          <label>发生日期<input name="date" type="date" required></label>
+          <label>报销人<input name="applicant" maxlength="60" required placeholder="员工姓名"></label>
+          <label>报销类目
+            <div class="input-with-btn">
+              <select name="category" id="reimburse-category" required></select>
+              <button type="button" class="btn-sm add-cat-btn" data-kind="reimbursement" title="新增自定义类目">＋</button>
+            </div>
+          </label>
+          <label>报销金额（元）<input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label class="wide">事由说明<input name="title" maxlength="200" required placeholder="如：客户招待用烟 / 外景拍摄演员费 / 出差车费"></label>
+          <label>关联客户（可选）<select name="customerId" id="reimburse-customer"></select></label>
+          <label>审批 / 打款状态
+            <select name="status">
+              <option>待审核</option>
+              <option>待打款</option>
+              <option>已打款</option>
+              <option>已驳回</option>
+            </select>
+          </label>
+          <label id="reimburse-paid-date-wrap" hidden>打款日期（已打款必填）<input name="paidDate" type="date"></label>
+          <label id="reimburse-paid-account-wrap" hidden>付款账户（已打款必填）<input name="account" maxlength="100" placeholder="如：公司对私"></label>
+          <label class="wide">备注<textarea name="note" rows="2" maxlength="800"></textarea></label>
+          <div class="wide">
+            <span class="field-caption">发票 / 转账凭证（支持 PNG、JPG、WebP、PDF，单文件 ≤ 8 MB）</span>
+            <div class="file-dropzone" id="reimburse-dropzone">
+              <label class="file-dropzone-trigger" for="reimburse-file">
+                <input class="file-dropzone-input" type="file" id="reimburse-file" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf" multiple>
+                <span class="file-dropzone-icon" aria-hidden="true">🧾</span>
+                <span class="file-dropzone-text"><strong>点击选图、拖拽多张凭证到此处，或 Ctrl+V 粘贴截图</strong><small>支持 PNG / JPG / WebP / PDF，可一次拖入多份凭证</small></span>
+              </label>
+            </div>
+            <div id="voucher-list" class="voucher-list"></div>
+          </div>
+        </div>
+        <p class="hint mt-8">状态转为「已打款」后，系统将自动在财务流水生成一笔「报销」确认记录。</p>
+        <p id="reimburse-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="reimburse-delete" class="btn-sm danger" hidden>删除此单</button>
+        <button type="submit" id="reimburse-save" class="primary">保存报销单</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 7. 通用确认 / 新增类目小弹窗 -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <header class="dialog-header">
+        <h2 id="confirm-title">确认操作</h2>
+        <button id="confirm-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p id="confirm-text"></p>
+        <label id="confirm-input-wrap" hidden><span id="confirm-input-label">新类目名称</span><input id="confirm-input" maxlength="40"></label>
+        <p id="confirm-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="confirm-cancel">取消</button>
+        <button type="submit" id="confirm-ok" class="primary">确认</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 8. 新单核实弹窗 -->
+  <dialog id="deal-verify-dialog" aria-labelledby="deal-verify-title">
+    <form id="deal-verify-form">
+      <header class="dialog-header">
+        <h2 id="deal-verify-title">核实新单到账</h2>
+        <button type="button" id="deal-verify-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p id="deal-verify-summary" class="hint"></p>
+        <div class="entry-fields">
+          <label>实收金额（元）<input name="verifiedFee" type="number" step="0.01" min="0" required></label>
+          <label>确认到账日期<input name="verifiedDate" type="date" required></label>
+          <label>成单日期（定底薪归属月）<input name="dealDate" type="date" required></label>
+          <label>上线日期（满30天算首月结算）<input name="launchDate" type="date"></label>
+          <label>收款账户<input name="financeAccount" maxlength="100" placeholder="如：对公招行 / 公司微信"></label>
+          <label>处理方式
+            <select name="action">
+              <option value="verify">确认实收到账（反写工作台 + 计入新单榜）</option>
+              <option value="reject">退单 / 未打款驳回（从榜单与流水撤回）</option>
+            </select>
+          </label>
+          <label class="wide">审核备注<textarea name="note" rows="2" maxlength="500"></textarea></label>
+        </div>
+        <p id="deal-verify-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">提交核实结果</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 8.5 补录新单弹窗 -->
+  <dialog id="manual-deal-dialog" aria-labelledby="manual-deal-title" class="wide-dialog">
+    <form id="manual-deal-form">
+      <header class="dialog-header">
+        <h2 id="manual-deal-title">财务补录 CRM 新单</h2>
+        <button type="button" id="manual-deal-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p class="hint">用于补录销售漏填成单日期的新单；保存后自动同步 CRM、财务流水与首月提成周期。</p>
+        <div class="entry-fields mt-8">
+          <label class="wide">选择 CRM 客户<select name="clientId" id="manual-deal-client" required></select></label>
+          <label>成单日期（定底薪归属月）<input name="dealDate" type="date" required></label>
+          <label>上线日期（可选，用于满30天周期）<input name="launchDate" type="date"></label>
+          <label>实收 / 首笔服务费（元）<input name="fee" type="number" step="0.01" min="0" required></label>
+          <label>收款账户（可选）<input name="financeAccount" maxlength="100" placeholder="如：公司对公 / 公司微信"></label>
+          <label>归属销售<select name="salesId" id="manual-deal-sales"></select></label>
+          <label>归属运营<select name="opsId" id="manual-deal-ops"></select></label>
+          <label>投放平台<select name="platform"><option>本地推</option><option>小红书</option><option>高德</option></select></label>
+          <label>服务套餐<select name="packageType"><option>自定义</option><option>15口播+15混剪</option><option>25口播+25混剪</option><option>15混剪</option><option value="纯返点投放">纯返点代投</option></select></label>
+          <label>给客户返点（%）<input name="passThroughRate" type="number" step="any" min="0" max="50" value="0"></label>
+          <label class="inline-check wide"><input type="checkbox" name="verifyNow" value="1" checked> <span>立即核实入账（同步计入对应月份销售底薪单量）</span></label>
+          <label class="wide">备注说明<textarea name="note" rows="2" maxlength="500" placeholder="如：补录10月漏填新单"></textarea></label>
+        </div>
+        <p id="manual-deal-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">保存并同步新单</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 8.6 补录结算周期弹窗 -->
+  <dialog id="manual-cycle-dialog" aria-labelledby="manual-cycle-title" class="wide-dialog">
+    <form id="manual-cycle-form">
+      <header class="dialog-header">
+        <h2 id="manual-cycle-title">补录 30 天结算周期</h2>
+        <button type="button" id="manual-cycle-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p class="hint">当老客户或跨月客户缺少某月结算周期时，可直接补建一条并填写消耗与服务费。</p>
+        <div class="entry-fields mt-8">
+          <label class="wide">选择 CRM 客户<select name="clientId" id="manual-cycle-client" required></select></label>
+          <label>归属结算月<input name="settleMonth" type="month" required></label>
+          <label>期数（第几月，1为首月）<input name="cycleIndex" type="number" min="1" max="60" required></label>
+          <label>上线日期（可选）<input name="launchDate" type="date"></label>
+          <label>实收服务费（元）<input name="serviceFee" type="number" step="0.01" min="0" required></label>
+          <label>30天实际消耗（元）<input name="adSpend" type="number" step="0.01" min="0" value="0" required></label>
+          <label>交付成本（元，首月按实际填）<input name="costOverride" type="number" step="0.01" min="0" placeholder="留空表示不指定"></label>
+          <label>周期状态
+            <select name="status">
+              <option value="待核算">待核算</option>
+              <option value="已核算">已核算（计入实发）</option>
+              <option value="执行中">执行中（未满30天）</option>
+            </select>
+          </label>
+          <label>投放平台<select name="platform"><option>本地推</option><option>小红书</option><option>高德</option></select></label>
+          <label>服务套餐<select name="packageType"><option>自定义</option><option>15口播+15混剪</option><option>25口播+25混剪</option><option>15混剪</option><option value="纯返点投放">纯返点代投</option></select></label>
+          <label>给客户返点（%）<input name="passThroughRate" type="number" step="any" min="0" max="50" value="0"></label>
+          <label id="manual-cycle-agency-rebate-wrap" hidden>当月代理商返点（%）<input name="platformRebateRate" type="number" step="any" min="0" max="50" placeholder="按当月代理商政策填"></label>
+          <label class="wide">备注说明<textarea name="note" rows="2" maxlength="500"></textarea></label>
+        </div>
+        <p id="manual-cycle-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">创建结算周期</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 9. 周期与消耗核算弹窗 -->
+  <dialog id="comm-cycle-dialog" aria-labelledby="comm-cycle-title" class="wide-dialog">
+    <form id="comm-cycle-form">
+      <header class="dialog-header">
+        <h2 id="comm-cycle-title">核算 30 天周期与消耗</h2>
+        <button type="button" id="comm-cycle-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <section class="cycle-contract-card" id="comm-cycle-contract-card" aria-label="客户契约与实收摘要">
+          <div class="cycle-contract-head">
+            <strong>客户契约与实收摘要（实时继承自 CRM 与财务流水）</strong>
+            <span id="comm-cycle-inherit-badge" class="pill">实时继承中</span>
+          </div>
+          <dl id="comm-cycle-summary" class="cycle-contract-grid"></dl>
+        </section>
+
+        <div class="entry-fields mt-12">
+          <label class="wide">30天账户实际消耗（元） *
+            <input name="adSpend" type="number" step="0.01" min="0" required>
+            <div class="window-spend-ref">
+              <span id="comm-window-spend-text">流水已确认消耗汇总：¥0.00</span>
+              <button type="button" id="comm-fill-window-spend" class="btn-sm">一键填入</button>
+            </div>
+          </label>
+
+          <label id="comm-cycle-cost-wrap" class="wide">实际制作成本覆盖（元，选填）
+            <input name="costOverride" type="number" step="0.01" min="0" placeholder="留空默认按当前服务套餐标准成本规则自动计算">
+            <div class="cost-presets">
+              <button type="button" class="chip-btn" data-cost-preset="">按套餐标准</button>
+              <button type="button" class="chip-btn" data-cost-preset="0">¥0</button>
+              <button type="button" class="chip-btn" data-cost-preset="600">¥600</button>
+              <button type="button" class="chip-btn" data-cost-preset="1200">¥1200</button>
+              <button type="button" class="chip-btn" data-cost-preset="2300">¥2300</button>
+            </div>
+          </label>
+
+          <details id="comm-cycle-advanced" class="source wide">
+            <summary>协同拆单与核算状态（选填：销售/运营拆单、状态与备注）</summary>
+            <div class="entry-fields mt-8">
+              <label>协同销售拆分（可选第2位）<select name="coSalesId" id="cycle-co-sales"><option value="">不拆分（主销售 100%）</option></select></label>
+              <label id="cycle-co-sales-pct-wrap" hidden>第2位销售分成比例（%）<input name="coSalesPct" type="number" min="1" max="99" placeholder="如：50"></label>
+              <label>协同运营拆分（可选第2位）<select name="coOpsId" id="cycle-co-ops"><option value="">不拆分（主运营 100%）</option></select></label>
+              <label id="cycle-co-ops-pct-wrap" hidden>第2位运营分成比例（%）<input name="coOpsPct" type="number" min="1" max="99" placeholder="如：50"></label>
+              <label>核算状态
+                <select name="status">
+                  <option value="已核算">已核算（计入本月实发并冻结快照）</option>
+                  <option value="待核算">待核算（暂存数据，继续动态继承）</option>
+                  <option value="执行中">执行中（未满30天）</option>
+                  <option value="已退单">已退单</option>
+                </select>
+              </label>
+              <label class="wide">核算备注<textarea name="note" rows="2" maxlength="500" placeholder="选填：如特殊对账说明或拆单备注"></textarea></label>
+            </div>
+          </details>
+        </div>
+        <p id="comm-cycle-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <span class="muted">确认核算或锁账后将自动固化当前契约与实收快照。</span>
+        <button type="submit" id="comm-cycle-submit" class="primary">确认核算并保存</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 10. 补贴 / 奖惩弹窗 -->
+  <dialog id="comm-adj-dialog" aria-labelledby="comm-adj-title">
+    <form id="comm-adj-form">
+      <header class="dialog-header">
+        <h2 id="comm-adj-title">新增补贴 / 奖惩项</h2>
+        <button type="button" id="comm-adj-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields">
+          <label>所属成员<select name="personId" id="adj-person" required></select></label>
+          <label>类型
+            <select name="kind">
+              <option value="allowance">岗位补贴（＋）</option>
+              <option value="bonus">绩效奖励（＋）</option>
+              <option value="deduction">绩效扣款（−）</option>
+              <option value="clawback">退单冲销（−）</option>
+            </select>
+          </label>
+          <label>金额（元）<input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>归属岗位<select name="roleType"><option value="ops">运营</option><option value="sales">销售</option><option value="other">其他</option></select></label>
+          <label class="wide">项目名称<input name="title" maxlength="120" required placeholder="例如：运营全勤补贴 / 销冠激励"></label>
+          <label class="wide">备注<textarea name="note" rows="2" maxlength="500"></textarea></label>
+        </div>
+        <p id="comm-adj-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">保存调整项</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 11. 提成规则设置弹窗 -->
+  <dialog id="comm-rules-dialog" aria-labelledby="comm-rules-title" class="wide-dialog">
+    <form id="comm-rules-form">
+      <header class="dialog-header">
+        <h2 id="comm-rules-title">提成规则参数配置</h2>
+        <button type="button" id="comm-rules-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p class="hint">修改后按指定生效月份起算，不影响之前已经锁账的月份。</p>
+        <div class="entry-fields mt-8">
+          <label>生效起始月份<input name="effectiveMonth" type="month" required></label>
+          <label>首月服务费提成比例（%）<input name="salesFirstFeeSharePct" type="number" step="any" min="0" max="100" required></label>
+          <label>次月起续费服务费提成（%）<input name="salesRenewalFeeRatePct" type="number" step="any" min="0" max="100" required></label>
+          <label>运营基础底薪（元）<input name="opsBaseYuan" type="number" step="1" min="0" required></label>
+          <label>运营消耗返点奖金（%）<input name="opsSpendRatePct" type="number" step="any" min="0" max="100" required></label>
+          <label>后续消耗返点（抖音 / 小红书 / 高德 %，逗号分隔）<input name="ongoingSpendCsv" required placeholder="1, 1, 5"></label>
+          <label>剪辑基础底薪（元）<input name="editorBaseYuan" type="number" step="1" min="0" required></label>
+          <label>剪辑月基准工分<input name="editorPointsTarget" type="number" step="1" min="1" required></label>
+          <label>剪辑基准奖金（元）<input name="editorTargetBonusYuan" type="number" step="1" min="0" required></label>
+          <label>剪辑消耗提成（%，默认0关闭）<input name="editorSpendRatePct" type="number" step="any" min="0" max="100" required></label>
+          <label>摄影基础底薪（元）<input name="shootBaseYuan" type="number" step="1" min="0" required></label>
+          <label>摄影消耗提成（%，预留开关默认0）<input name="shootSpendRatePct" type="number" step="any" min="0" max="100" required></label>
+          <label>月计薪天数（请假扣薪分母）<input name="attendanceWorkDays" type="number" step="0.25" min="1" max="31" required></label>
+          <label class="inline-check"><input name="shootApplyPassThrough" type="checkbox" value="1" checked> 摄影消耗按放点毛利率折算</label>
+          <label class="wide">套餐合计成本（依次：25+25含演员 / 15+15 / 15混剪，元，逗号分隔）<input name="pkgCostCsv" required placeholder="2300, 1200, 600"></label>
+          <details class="source wide">
+            <summary>高级规则配置（剪辑工种系数与摄影阶梯 JSON）</summary>
+            <label class="mt-8">规则明细 JSON（支持调整各工种系数与摄影户数阶梯）<textarea name="rulesJson" id="comm-rules-json" class="rules-json-textarea" rows="8"></textarea></label>
+          </details>
+        </div>
+        <p id="comm-rules-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">保存并应用规则</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 11.5 素材统计审核编辑弹窗 -->
+  <dialog id="prod-edit-dialog" aria-labelledby="prod-edit-title">
+    <form id="prod-edit-form">
+      <header class="dialog-header">
+        <h2 id="prod-edit-title">核对 / 修改素材统计</h2>
+        <button type="button" id="prod-edit-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <p id="prod-edit-summary" class="hint"></p>
+        <div class="entry-fields mt-8">
+          <label>交付日期<input name="workDate" type="date" required></label>
+          <label>剪辑成员<select name="editorId" id="prod-edit-editor" required></select></label>
+          <label class="wide">项目 / 客户名称<input name="projectName" required maxlength="120"></label>
+          <label>素材类型<select name="taskType" id="prod-edit-task" required></select></label>
+          <label>数量<input name="quantity" type="number" step="any" min="0.1" max="500" required></label>
+          <label>工分系数<input name="weight" type="number" step="0.05" min="0.05" max="10" required></label>
+          <label>复核状态
+            <select name="status">
+              <option value="待核对">待核对</option>
+              <option value="已确认">已确认</option>
+              <option value="已驳回">已驳回</option>
+            </select>
+          </label>
+          <label class="inline-check wide"><input name="countsDelivery" type="checkbox" value="1"> 联动计入客户「已交付条数」</label>
+          <label class="wide">备注说明<input name="note" maxlength="300"></label>
+        </div>
+        <p id="prod-edit-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">保存核对结果</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 12. 员工账号弹窗 -->
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <form id="account-form">
+      <header class="dialog-header">
+        <h2 id="account-title">新增 / 编辑员工或财务账号</h2>
+        <button type="button" id="account-close" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields">
+          <label>登录账号（字母数字）<input name="username" required minlength="3" maxlength="33" pattern="[a-zA-Z][a-zA-Z0-9_-]{2,32}" placeholder="如：sales1 / ops1"></label>
+          <label>显示姓名<input name="name" required maxlength="20" placeholder="如：苏晴"></label>
+          <label>账号角色
+            <select name="role" required>
+              <option value="staff">员工个人端（仅看「我的业绩」）</option>
+              <option value="viewer">只读查看（可看财务与全员业绩）</option>
+              <option value="editor">财务管理员（完整读写与锁账）</option>
+            </select>
+          </label>
+          <label>绑定团队成员<select name="personId" id="account-person"><option value="">不绑定</option></select></label>
+          <label class="wide"><span id="account-password-label">设置密码（8 至 128 位）</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="请输入 8 位以上登录密码"></label>
+        </div>
+        <p id="account-message" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">保存账号</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 13. 修改个人登录密码弹窗 -->
+  <dialog id="finance-pwd-dialog" aria-labelledby="finance-pwd-title">
+    <form id="finance-pwd-form">
+      <header class="dialog-header">
+        <h2 id="finance-pwd-title">修改登录密码</h2>
+        <button id="finance-pwd-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <div class="entry-fields">
+          <label class="wide">当前密码<input name="currentPassword" type="password" required maxlength="128"></label>
+          <label>新密码（8 位以上）<input name="newPassword" type="password" required minlength="8" maxlength="128"></label>
+          <label>确认新密码<input name="confirmPassword" type="password" required minlength="8" maxlength="128"></label>
+        </div>
+        <p id="finance-pwd-msg" class="dialog-msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">确认修改密码</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

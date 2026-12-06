@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <title>我的业绩 · YH Work</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="YH Work">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/my.css">
+  <link rel="stylesheet" href="/shell-nav.css">
+  <link rel="stylesheet" href="/notifications.css">
+  <script defer src="/shell-nav.js"></script>
+  <script defer src="/notifications.js"></script>
+  <script defer src="/my.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="top-nav-group">
+        <a class="brand-link" href="/workspace#home"><img src="/favicon.svg" alt="" width="24" height="24"><span>YH Work</span></a>
+        <nav class="top-nav" aria-label="页面导航" data-shell-nav data-current="my"></nav>
+      </div>
+      <div id="my-account" hidden>
+        <button id="shell-cmd-btn" type="button" class="shell-cmd-trigger" aria-label="快速查找（Ctrl+K）">快速查找 <kbd>Ctrl K</kbd></button>
+        <span id="my-notif-slot" class="zl-notif-wrap"></span>
+        <span id="my-role-badge" class="role-badge"></span>
+        <span id="my-account-name"></span>
+        <button id="my-pwd-btn" type="button">修改密码</button>
+        <button id="my-logout" type="button">退出登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="my-login" class="login card" hidden>
+      <h1>我的业绩与提成</h1>
+      <p>独立隐私查看，请使用管理员为你开通的个人账号密码登录。</p>
+      <form id="my-login-form">
+        <label>账号<input name="username" autocomplete="username" required maxlength="33"></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="inline-check-label">
+          <input type="checkbox" name="remember" value="1" checked>
+          <span>记住本设备（180 天内免重复输入密码）</span>
+        </label>
+        <button class="primary" type="submit">登录查看业绩</button>
+      </form>
+      <p id="my-login-msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <p id="my-notice" class="notice-toast" popover="manual" role="status" aria-live="polite"></p>
+
+    <section id="my-app" hidden>
+      <div class="hero-bar">
+        <div>
+          <h1 id="my-title">个人业绩明细</h1>
+          <p id="my-subtitle" class="sub">按月核算个人业绩、底薪、绩效提成与考勤扣款，实时同步财务复核进度。</p>
+        </div>
+        <div class="hero-controls">
+          <label>结算月份<select id="my-month"></select></label>
+          <label id="my-person-wrap" hidden>查看成员<select id="my-person"></select></label>
+          <span id="my-lock-pill" class="lock-pill">核实中（实时预估）</span>
+        </div>
+      </div>
+
+      <dl class="kpi-grid" aria-label="核心业绩指标">
+        <div><dt>本月已确认应发（含底薪）</dt><dd id="kpi-confirmed" class="positive">¥0.00</dd><small id="kpi-confirmed-sub"></small></div>
+        <div><dt>待核算 / 待核对预估</dt><dd id="kpi-estimated" class="warn">¥0.00</dd><small id="kpi-estimated-sub">核实确认后转入本月应发</small></div>
+        <div id="kpi-deals-card"><dt>本月销售新单与次月底薪档</dt><dd id="kpi-deals">0 单</dd><small id="kpi-deals-sub"></small></div>
+        <div id="kpi-ops-card"><dt>运营在服务户数与户数奖金</dt><dd id="kpi-ops">0 户</dd><small id="kpi-ops-sub"></small></div>
+        <div id="kpi-editor-card" hidden><dt>本月素材工分与奖金</dt><dd id="kpi-editor">0 分</dd><small id="kpi-editor-sub"></small></div>
+        <div id="kpi-shoot-card" hidden><dt>本月已拍摄客户与档位</dt><dd id="kpi-shoot">0 户</dd><small id="kpi-shoot-sub"></small></div>
+      </dl>
+
+      <section id="my-editor-section" class="card block" hidden>
+        <div class="card-head">
+          <div>
+            <h2>素材统计明细</h2>
+            <p class="sub" id="my-editor-summary">按工种基数折算，满基准线性计发</p>
+          </div>
+          <a class="head-link" href="/workspace#production">去素材统计表登记 →</a>
+        </div>
+        <div class="my-progress-wrap"><div class="my-progress-track"><div id="my-editor-bar" class="my-progress-fill"></div></div><span id="my-editor-bar-label" class="sub"></span></div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>交付日期</th><th>项目 / 客户</th><th>素材类型</th><th>数量 × 系数</th><th>折算工分</th><th>交付联动</th><th>核对状态</th><th>备注 / 意见</th></tr>
+            </thead>
+            <tbody id="my-editor-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="my-shoot-section" class="card block" hidden>
+        <div class="card-head">
+          <div>
+            <h2>外拍场次与演员费状态</h2>
+            <p class="sub" id="my-shoot-summary">按当月「已拍摄」去重客户数匹配阶梯绩效</p>
+          </div>
+          <a class="head-link" href="/workspace#calendar">打开排期/考勤 日历 →</a>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>拍摄日期</th><th>客户 / 批次</th><th>拍摄状态</th><th>演员需求</th><th class="money">演员费金额</th><th>付款状态</th></tr>
+            </thead>
+            <tbody id="my-shoot-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="my-commission-section" class="card block">
+        <div class="card-head">
+          <div><h2>本月提成逐单明细</h2><p class="sub">包含首月服务费利润提成、首月/续费消耗返点及放点折算比例</p></div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>客户名称</th><th>角色 / 期数</th><th>平台 / 套餐</th>
+                <th class="money">服务费 / 成本</th><th class="money">核算消耗</th>
+                <th>有效返点率</th><th class="money">提成金额</th><th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="my-items-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div id="my-sales-grid" class="two-col">
+        <section class="card block">
+          <div class="card-head"><div><h2>我的销售新单进度</h2><p class="sub">CRM 录入后需财务核实到账方计入正式单量与提成</p></div></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>成单日</th><th>客户</th><th>平台 / 套餐</th><th class="money">金额</th><th>上线日</th><th>财务状态</th></tr></thead>
+              <tbody id="my-deals-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card block">
+          <div class="card-head"><div><h2>待上线 &amp; 未满 30 天倒计时</h2><p class="sub">满月日到达后由财务录入账户实际消耗并转入当月工资条</p></div></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>客户</th><th>期数 / 平台</th><th>上线日</th><th>预计满月日</th><th>归属结算月</th><th>状态</th></tr></thead>
+              <tbody id="my-upcoming-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="card block">
+        <div class="card-head"><div><h2>岗位补贴 / 绩效奖惩 / 退单冲销</h2><p class="sub">含手工补贴、激励奖金或跨月锁账后退单的自动负数冲销</p></div></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>类型</th><th>项目说明</th><th class="money">金额</th><th>备注</th><th>登记人 / 时间</th></tr></thead>
+            <tbody id="my-adj-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="my-att-section" class="card block">
+        <div class="card-head">
+          <div><h2>本月考勤 / 请假与扣款明细</h2><p class="sub" id="my-att-summary">日历未登记日期默认正常上班；请假按当月底薪折算扣款</p></div>
+          <a class="head-link" href="/workspace#calendar">前往日历登记 →</a>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>日期</th><th>类型</th><th>时段 / 天数</th><th class="money">扣款金额</th><th>备注</th><th>登记人</th></tr></thead>
+            <tbody id="my-att-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="my-pwd-dialog" aria-labelledby="pwd-title">
+    <form id="my-pwd-form">
+      <header class="dialog-header">
+        <h2 id="pwd-title">修改登录密码</h2>
+        <button id="pwd-close" type="button" class="close-btn" aria-label="关闭">×</button>
+      </header>
+      <div class="dialog-body">
+        <label>当前密码<input name="currentPassword" type="password" required maxlength="128"></label>
+        <label>新密码（8 位以上）<input name="newPassword" type="password" required minlength="8" maxlength="128"></label>
+        <label>确认新密码<input name="confirmPassword" type="password" required minlength="8" maxlength="128"></label>
+        <p id="pwd-msg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" class="primary">确认修改密码</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
